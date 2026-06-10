@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>SplitSnap — snap the bill, split it, settle up</title>
+  <meta name="description" content="Snap a photo of any bill, split it by item or evenly, and settle up over UPI. Free, private, no account." />
+  <meta name="theme-color" content="#17181C" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <button class="brand" id="homeBtn" aria-label="Go to home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15l-2.5-1.5L14 21l-2-1.5L10 21l-2.5-1.5L5 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+      </span>
+      <span class="brand-name">SplitSnap</span>
+    </button>
+    <nav class="topnav">
+      <button class="ghost-btn" id="newSplitTop">New split</button>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- HOME -->
+    <section id="view-home" class="view">
+      <div class="hero">
+        <p class="eyebrow">Snap · Split · Settle</p>
+        <h1 class="hero-title">Stop doing receipt math<br/>at the table.</h1>
+        <p class="hero-sub">Photograph the bill, tap who had what, and SplitSnap works out exactly who owes whom — then hands everyone a UPI link to pay up. No account, no fees, nothing leaves your phone.</p>
+        <div class="hero-actions">
+          <button class="primary-btn" id="startBtn">Start a new split</button>
+          <span class="hero-note">Free · private · works offline</span>
+        </div>
+      </div>
+
+      <div class="recents" id="recents" hidden>
+        <h2 class="section-label">Recent splits</h2>
+        <ul class="recents-list" id="recentsList"></ul>
+      </div>
+
+      <div class="how">
+        <ol class="how-steps">
+          <li><span class="step-n">1</span><div><strong>Snap or type the bill</strong><p>Use a photo and let it read the line items, or add them by hand.</p></div></li>
+          <li><span class="step-n">2</span><div><strong>Assign who had what</strong><p>Tap names onto items, or split the whole thing evenly.</p></div></li>
+          <li><span class="step-n">3</span><div><strong>Send everyone their share</strong><p>Share a link or fire off a UPI request — guests need no app.</p></div></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- EDITOR -->
+    <section id="view-editor" class="view" hidden>
+      <div class="editor-grid">
+        <div class="editor-main">
+          <div class="card title-card">
+            <input class="title-input" id="splitTitle" type="text" placeholder="Untitled split" aria-label="Split title" />
+            <div class="title-meta">
+              <label class="inline-field">
+                <span>Currency</span>
+                <select id="currencySel" aria-label="Currency"></select>
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Who's splitting</h2>
+            </div>
+            <div class="people-row" id="peopleRow"></div>
+            <form class="add-person" id="addPersonForm" autocomplete="off">
+              <input id="personName" type="text" placeholder="Add a name" aria-label="Add a person" maxlength="24" />
+              <button class="add-btn" type="submit" aria-label="Add person">Add</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>The bill</h2>
+              <div class="scan-actions">
+                <label class="scan-btn">
+                  <input type="file" id="receiptInput" accept="image/*" capture="environment" hidden />
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                  Scan a photo
+                </label>
+              </div>
+            </div>
+
+            <div class="scan-status" id="scanStatus" hidden></div>
+
+            <div class="mode-toggle" role="tablist" aria-label="Split mode">
+              <button role="tab" class="mode-opt is-on" data-mode="item" id="modeItem">By item</button>
+              <button role="tab" class="mode-opt" data-mode="even" id="modeEven">Split evenly</button>
+            </div>
+            <p class="mode-hint" id="modeHint">Assign each line to the people who shared it. Tap names to toggle.</p>
+
+            <ul class="items" id="itemsList"></ul>
+
+            <form class="add-item" id="addItemForm" autocomplete="off">
+              <input id="itemName" type="text" placeholder="Item" aria-label="Item name" />
+              <input id="itemPrice" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" aria-label="Item price" />
+              <button class="add-btn" type="submit">Add</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Tax, tip &amp; discount</h2></div>
+            <div class="charges" id="charges"></div>
+            <div class="distribute">
+              <span>Spread tax &amp; tip</span>
+              <div class="seg">
+                <button class="seg-opt is-on" data-dist="proportional">by share of bill</button>
+                <button class="seg-opt" data-dist="even">evenly</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RECEIPT / TOTALS -->
+        <aside class="receipt-wrap">
+          <div class="receipt" id="receipt" aria-live="polite">
+            <div class="receipt-perf" aria-hidden="true"></div>
+            <div class="receipt-body" id="receiptBody"></div>
+            <div class="receipt-perf bottom" aria-hidden="true"></div>
+          </div>
+          <button class="primary-btn block" id="toSettle">Settle up →</button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- SETTLE -->
+    <section id="view-settle" class="view" hidden>
+      <button class="back-link" id="backToEditor">← Back to the bill</button>
+      <div class="settle-grid">
+        <div class="card">
+          <div class="card-head"><h2>Who paid the bill?</h2></div>
+          <div class="people-row" id="payerRow"></div>
+          <label class="upi-field">
+            <span>Payer's UPI ID <em>(optional — enables pay buttons)</em></span>
+            <input id="payerUpi" type="text" placeholder="name@bank" autocomplete="off" />
+          </label>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Everyone owes</h2></div>
+          <ul class="owes-list" id="owesList"></ul>
+          <div class="settle-actions">
+            <button class="primary-btn" id="shareBtn">Share summary</button>
+            <button class="ghost-btn" id="copyBtn">Copy as text</button>
+            <button class="ghost-btn" id="linkBtn">Copy guest link</button>
+          </div>
+          <p class="settle-foot" id="settleFoot"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- GUEST (read-only shared view) -->
+    <section id="view-guest" class="view" hidden>
+      <div class="card guest-card">
+        <p class="eyebrow">You've been sent a split</p>
+        <h1 class="guest-title" id="guestTitle">Split</h1>
+        <div id="guestBody"></div>
+        <button class="ghost-btn" id="guestNew">Make your own split →</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>SplitSnap runs entirely in your browser. Nothing is uploaded — your bills stay on your device.</p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- OCR engine (loads only when you scan) is fetched on demand in app.js -->
+  <script src="app.js"></script>
+</body>
+</html>
