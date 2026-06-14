@@ -373,12 +373,14 @@
   }
 
   // ---------- SETTLE ----------
-  // Build a Revolut.me deep link. Tags are case-insensitive and may include
-  // a leading "@" — strip it. Format: https://revolut.me/<tag>/<amount><CCY>.
-  function revolutLink(tag, amount, currency) {
+  // Revolut.me link. Revolut's app only routes the bare "/tag" path to a
+  // recipient's pay screen — appending "/amountCCY" makes the universal
+  // link match fail and the app opens at its home tab. We send users to
+  // the payer's page and show the amount on the button so they can type it.
+  function revolutLink(tag) {
     const clean = String(tag || '').trim().replace(/^@+/, '');
     if (!clean) return '';
-    return `https://revolut.me/${encodeURIComponent(clean)}/${Number(amount).toFixed(2)}${currency}`;
+    return `https://revolut.me/${encodeURIComponent(clean)}`;
   }
 
   function openSettle() {
@@ -415,9 +417,10 @@
           const url = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(payerName)}&am=${amt.toFixed(2)}&cu=INR&tn=${encodeURIComponent((state.title || 'SplitSnap').slice(0, 40))}`;
           buttons.push(`<a class="pay-link" href="${url}">Pay via UPI</a>`);
         }
-        // Revolut.me supports any currency Revolut transacts in.
+        // Revolut.me: bare /tag is the only path the app routes reliably,
+        // so we show the amount in the label for the payer to type in.
         if (revolut) {
-          buttons.push(`<a class="pay-link" href="${revolutLink(revolut, amt, state.currency)}" target="_blank" rel="noopener">Pay via Revolut</a>`);
+          buttons.push(`<a class="pay-link" href="${revolutLink(revolut)}" target="_blank" rel="noopener">Pay ${money(amt)} via Revolut</a>`);
         }
       }
       return `<li class="owes-row ${isPayer ? 'is-payer' : ''}">
@@ -436,8 +439,12 @@
       const rails = [];
       if (upi && state.currency === 'INR') rails.push('UPI');
       if (revolut) rails.push('Revolut');
-      if (rails.length) {
-        foot.textContent = `Tap “Pay via ${rails.join('” or “Pay via ')}” to open the app with the exact amount pre-filled.`;
+      if (rails.length === 1 && rails[0] === 'UPI') {
+        foot.textContent = 'Tap “Pay via UPI” to open the UPI app with the exact amount pre-filled.';
+      } else if (rails.length === 1 && rails[0] === 'Revolut') {
+        foot.textContent = 'Tap “Pay via Revolut” to open the payer’s Revolut page — type in the amount shown on the button.';
+      } else if (rails.length === 2) {
+        foot.textContent = 'UPI buttons pre-fill the amount; Revolut opens the payer’s page so guests type in the amount shown.';
       } else {
         foot.textContent = 'UPI only works for INR splits — switch the currency or add a Revolut tag to enable pay buttons.';
       }
@@ -487,7 +494,7 @@
           buttons.push(`<a class="pay-link" href="${url}">Pay via UPI</a>`);
         }
         if (data.rv) {
-          buttons.push(`<a class="pay-link" href="${revolutLink(data.rv, amt, data.c)}" target="_blank" rel="noopener">Pay via Revolut</a>`);
+          buttons.push(`<a class="pay-link" href="${revolutLink(data.rv)}" target="_blank" rel="noopener">Pay ${fmt(amt)} via Revolut</a>`);
         }
       }
       return `<li class="owes-row ${isPayer ? 'is-payer' : ''}">
