@@ -292,6 +292,43 @@
     return { items, charges };
   }
 
+  // Preprocess for OCR: upscale small/blurry shots, grayscale, contrast-boost.
+  // Tesseract reads receipts much better around 1200–1800px tall with clean contrast.
+  async function preprocessForOCR(file) {
+    const bitmap = await (window.createImageBitmap
+      ? createImageBitmap(file)
+      : new Promise((res, rej) => {
+          const img = new Image();
+          img.onload = () => res(img);
+          img.onerror = rej;
+          img.src = URL.createObjectURL(file);
+        }));
+    const w0 = bitmap.width, h0 = bitmap.height;
+    const target = 1600; // px on the long edge
+    const scale = Math.min(2.5, Math.max(1, target / Math.max(w0, h0)));
+    const w = Math.round(w0 * scale), h = Math.round(h0 * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, 0, w, h);
+
+    const img = ctx.getImageData(0, 0, w, h);
+    const d = img.data;
+    // grayscale + contrast/brightness stretch around the page tone
+    const contrast = 1.35;          // > 1 = punchier
+    const brightness = 8;           // small lift
+    for (let i = 0; i < d.length; i += 4) {
+      const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      let v = (g - 128) * contrast + 128 + brightness;
+      v = v < 0 ? 0 : v > 255 ? 255 : v;
+      d[i] = d[i + 1] = d[i + 2] = v;
+    }
+    ctx.putImageData(img, 0, 0);
+    return new Promise(res => canvas.toBlob(res, 'image/png'));
+  }
+
   async function handleReceipt(file) {
     const status = $('#scanStatus');
     status.hidden = false; status.className = 'scan-status';
@@ -300,10 +337,20 @@
     try { T = await loadOCR(); }
     catch (e) { status.className = 'scan-status err'; status.textContent = e.message; return; }
 
+    status.textContent = 'Preparing image…';
+    let input = file;
+    try { input = (await preprocessForOCR(file)) || file; }
+    catch { /* fall back to the raw file if preprocessing fails */ }
+
     status.textContent = 'Reading the bill… 0%';
     try {
-      const { data } = await T.recognize(file, 'eng', {
-        logger: m => { if (m.status === 'recognizing text') status.textContent = `Reading the bill… ${Math.round(m.progress * 100)}%`; }
+      const { data } = await T.recognize(input, 'eng', {
+        logger: m => { if (m.status === 'recognizing text') status.textContent = `Reading the bill… ${Math.round(m.progress * 100)}%`; },
+        // Receipts are a single column of text — PSM 6 ("uniform block of text") beats the default.
+        tessedit_pageseg_mode: '6',
+        preserve_interword_spaces: '1',
+        user_defined_dpi: '300',
+        tessedit_char_whitelist: "0123456789.,$₹€£¥ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz #&'()-/:%",
       });
       const { items, charges } = parseReceiptText(data.text || '');
       if (!items.length) {
@@ -527,11 +574,13 @@
       renderReceipt(); persist();
     }));
 
-    // scan
-    $('#receiptInput').addEventListener('change', e => {
-      const f = e.target.files && e.target.files[0];
-      if (f) handleReceipt(f);
-      e.target.value = '';
+    // scan — camera + file upload share the same handler
+    ['#cameraInput', '#uploadInput'].forEach(sel => {
+      $(sel).addEventListener('change', e => {
+        const f = e.target.files && e.target.files[0];
+        if (f) handleReceipt(f);
+        e.target.value = '';
+      });
     });
 
     // to settle / back
