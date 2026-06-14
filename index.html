@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>SplitSnap — snap the bill, split it, settle up</title>
-  <meta name="description" content="Snap a photo of any bill, split it by item or evenly, and settle up over UPI. Free, private, no account." />
+  <meta name="description" content="Snap a photo of any bill, split it by item or evenly, and settle up via UPI or Revolut. Free, private, no account." />
   <meta name="theme-color" content="#17181C" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -144,9 +144,13 @@
         <div class="card">
           <div class="card-head"><h2>Who paid the bill?</h2></div>
           <div class="people-row" id="payerRow"></div>
-          <label class="upi-field">
+          <label class="upi-field" id="upiField" hidden>
             <span>Payer's UPI ID <em>(optional — enables pay buttons)</em></span>
-            <input id="payerUpi" type="text" placeholder="name@bank" autocomplete="off" />
+            <input id="payerUpi" type="text" placeholder="name@bank" autocomplete="off" inputmode="email" />
+          </label>
+          <label class="upi-field" id="revolutField" hidden>
+            <span>Payer's Revolut tag <em>(optional — enables pay buttons)</em></span>
+            <input id="payerRevolut" type="text" placeholder="@yourname" autocomplete="off" />
           </label>
         </div>
 
