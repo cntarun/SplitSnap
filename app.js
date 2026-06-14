@@ -381,17 +381,11 @@
     return `https://revolut.me/${encodeURIComponent(clean)}/${Number(amount).toFixed(2)}${currency}`;
   }
 
-  function syncPayerFields() {
-    $('#upiField').hidden = state.currency !== 'INR';
-    $('#revolutField').hidden = state.currency !== 'EUR';
-  }
-
   function openSettle() {
     if (!state.people.length) { toast('Add at least one person first.'); return; }
     renderPayerRow();
     $('#payerUpi').value = state.payerUpi || '';
     $('#payerRevolut').value = state.payerRevolut || '';
-    syncPayerFields();
     renderOwes();
     show('settle');
   }
@@ -414,33 +408,39 @@
     ul.innerHTML = state.people.map((p, i) => {
       const amt = r.perPerson[p.id] || 0;
       const isPayer = p.id === payer;
-      let pay = '';
+      const buttons = [];
       if (!isPayer && payer && amt > 0) {
-        if (state.currency === 'INR' && upi) {
+        // UPI is INR-only (the upi:// scheme is fixed to INR by spec).
+        if (upi && state.currency === 'INR') {
           const url = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(payerName)}&am=${amt.toFixed(2)}&cu=INR&tn=${encodeURIComponent((state.title || 'SplitSnap').slice(0, 40))}`;
-          pay = `<a class="pay-link" href="${url}">Pay via UPI</a>`;
-        } else if (state.currency === 'EUR' && revolut) {
-          pay = `<a class="pay-link" href="${revolutLink(revolut, amt, 'EUR')}" target="_blank" rel="noopener">Pay via Revolut</a>`;
+          buttons.push(`<a class="pay-link" href="${url}">Pay via UPI</a>`);
+        }
+        // Revolut.me supports any currency Revolut transacts in.
+        if (revolut) {
+          buttons.push(`<a class="pay-link" href="${revolutLink(revolut, amt, state.currency)}" target="_blank" rel="noopener">Pay via Revolut</a>`);
         }
       }
       return `<li class="owes-row ${isPayer ? 'is-payer' : ''}">
         <span class="dot" style="background:${colorFor(i)}"></span>
         <span class="ow-name">${escapeHtml(p.name)}${isPayer ? '<span class="ow-tag">paid the bill</span>' : ''}</span>
-        <span class="ow-amt">${money(amt)}</span>${pay}
+        <span class="ow-amt">${money(amt)}</span>${buttons.join('')}
       </li>`;
     }).join('');
 
     const foot = $('#settleFoot');
-    if (state.currency === 'INR') {
-      if (!payer) foot.textContent = 'Pick who paid the bill to generate pay-back amounts.';
-      else if (!upi) foot.textContent = 'Add the payer’s UPI ID above to turn on one-tap “Pay via UPI” buttons for everyone else.';
-      else foot.textContent = 'Tap “Pay via UPI” on any phone with a UPI app installed — it pre-fills the exact amount.';
-    } else if (state.currency === 'EUR') {
-      if (!payer) foot.textContent = 'Pick who paid the bill to generate pay-back amounts.';
-      else if (!revolut) foot.textContent = 'Add the payer’s Revolut tag above to turn on one-tap “Pay via Revolut” buttons for everyone else.';
-      else foot.textContent = 'Tap “Pay via Revolut” to open Revolut with the exact amount pre-filled.';
+    if (!payer) {
+      foot.textContent = 'Pick who paid the bill to generate pay-back amounts.';
+    } else if (!upi && !revolut) {
+      foot.textContent = 'Add a UPI ID or Revolut tag above to turn on one-tap pay buttons for everyone else.';
     } else {
-      foot.textContent = 'One-tap pay is available for INR (UPI) and EUR (Revolut). For other currencies, share the summary and settle however you like.';
+      const rails = [];
+      if (upi && state.currency === 'INR') rails.push('UPI');
+      if (revolut) rails.push('Revolut');
+      if (rails.length) {
+        foot.textContent = `Tap “Pay via ${rails.join('” or “Pay via ')}” to open the app with the exact amount pre-filled.`;
+      } else {
+        foot.textContent = 'UPI only works for INR splits — switch the currency or add a Revolut tag to enable pay buttons.';
+      }
     }
   }
 
@@ -462,8 +462,8 @@
       t: state.title || 'Split', c: state.currency,
       p: state.people.map((p, i) => [p.name, colorFor(i), round2(r.perPerson[p.id] || 0)]),
       g: r.grand, payer: state.payerId ? nameOf(state.payerId) : '',
-      upi: state.currency === 'INR' ? (state.payerUpi || '') : '',
-      rv: state.currency === 'EUR' ? (state.payerRevolut || '') : ''
+      upi: state.payerUpi || '',
+      rv: state.payerRevolut || ''
     };
     const enc = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
     return location.origin + location.pathname + '#s=' + enc;
@@ -480,19 +480,20 @@
     $('#guestTitle').textContent = data.t;
     const rows = (data.p || []).map(([name, color, amt]) => {
       const isPayer = name === data.payer;
-      let pay = '';
+      const buttons = [];
       if (!isPayer && data.payer && Number(amt) > 0) {
-        if (data.c === 'INR' && data.upi) {
+        if (data.upi && data.c === 'INR') {
           const url = `upi://pay?pa=${encodeURIComponent(data.upi)}&pn=${encodeURIComponent(data.payer)}&am=${Number(amt).toFixed(2)}&cu=INR&tn=${encodeURIComponent(data.t.slice(0, 40))}`;
-          pay = `<a class="pay-link" href="${url}">Pay via UPI</a>`;
-        } else if (data.c === 'EUR' && data.rv) {
-          pay = `<a class="pay-link" href="${revolutLink(data.rv, amt, 'EUR')}" target="_blank" rel="noopener">Pay via Revolut</a>`;
+          buttons.push(`<a class="pay-link" href="${url}">Pay via UPI</a>`);
+        }
+        if (data.rv) {
+          buttons.push(`<a class="pay-link" href="${revolutLink(data.rv, amt, data.c)}" target="_blank" rel="noopener">Pay via Revolut</a>`);
         }
       }
       return `<li class="owes-row ${isPayer ? 'is-payer' : ''}">
         <span class="dot" style="background:${color}"></span>
         <span class="ow-name">${escapeHtml(name)}${isPayer ? '<span class="ow-tag">paid the bill</span>' : ''}</span>
-        <span class="ow-amt">${fmt(amt)}</span>${pay}</li>`;
+        <span class="ow-amt">${fmt(amt)}</span>${buttons.join('')}</li>`;
     }).join('');
     $('#guestBody').innerHTML = `<ul class="owes-list">${rows}</ul>
       <div class="r-total" style="border-top:2px solid var(--ink);padding-top:10px;margin-top:6px">
@@ -521,7 +522,7 @@
 
     // title + currency
     $('#splitTitle').addEventListener('input', e => { state.title = e.target.value; renderReceipt(); persist(); });
-    $('#currencySel').addEventListener('change', e => { state.currency = e.target.value; renderItems(); renderCharges(); renderReceipt(); syncPayerFields(); persist(); });
+    $('#currencySel').addEventListener('change', e => { state.currency = e.target.value; renderItems(); renderCharges(); renderReceipt(); renderOwes(); persist(); });
 
     // people
     $('#addPersonForm').addEventListener('submit', e => {
